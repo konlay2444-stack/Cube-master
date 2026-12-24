@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Cube Master Pro</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none}
+body{background:#0f172a;color:#fff;font:15px system-ui,sans-serif;touch-action:manipulation;padding:calc(10px + env(safe-area-inset-top)) 12px calc(76px + env(safe-area-inset-bottom))}
+h1{font-size:17px;margin-bottom:10px;color:#39ff88}
+.row{display:flex;gap:6px;overflow-x:auto;margin-bottom:10px}
+button,select{background:#1e293b;color:#fff;border:1px solid #334155;border-radius:10px;padding:10px 12px;font:inherit;white-space:nowrap;transition:transform .07s}
+button:active{transform:scale(.93)}
+button.on{border-color:#39ff88;color:#39ff88}
+select{width:100%;margin-bottom:10px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:8px}
+.case{display:flex;gap:12px;align-items:center}
+.case svg{flex:none}
+code{display:block;color:#ff8a1f;font:600 15px ui-monospace,monospace;margin:4px 0;user-select:text;word-break:break-word}
+small{color:#94a3b8}
+summary{font-weight:600;padding:4px 0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:6px;background:#0f172a;border-top:1px solid #334155;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1}
+#scr{font:600 17px ui-monospace,monospace;color:#ff8a1f;text-align:center}
+#net{display:block;margin:10px auto;width:100%;max-width:300px}
+#pad{height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;border-width:2px}
+#time{font:700 56px ui-monospace,monospace}
+#pad.red{border-color:#f43f5e;color:#f43f5e}
+#pad.green{border-color:#39ff88;color:#39ff88}
+#pad.run{border-color:#ff8a1f}
+canvas{width:100%;display:block}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin-bottom:8px}
+.grid .card{margin:0}
+b.n{display:block;font-size:19px;color:#39ff88}
+</style>
+</head>
+<body>
+<h1>Cube Master Pro</h1>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('cmp_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('cmp_'+k,JSON.stringify(v))}catch(e){}}};
+let ac;
+function beep(f=600,d=.05){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+document.addEventListener('click',e=>{if(e.target.closest('button')){buzz(12);beep()}});
+
+/* Mô phỏng khối Rubik */
+const COL={U:'#fde047',D:'#f8fafc',F:'#22c55e',B:'#3b82f6',R:'#fb923c',L:'#ef4444'};
+const NORM={U:[0,1,0],D:[0,-1,0],R:[1,0,0],L:[-1,0,0],F:[0,0,1],B:[0,0,-1]};
+function solved(){const s=[];for(const f in NORM){const n=NORM[f];for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const p=n.slice(),free=[0,1,2].filter(i=>!n[i]);p[free[0]]=a;p[free[1]]=b;s.push({p,n:n.slice(),c:f})}}return s}
+const MV={U:[1,[1],3],D:[1,[-1],1],R:[0,[1],3],L:[0,[-1],1],F:[2,[1],3],B:[2,[-1],1],M:[0,[0],1],E:[1,[0],1],S:[2,[0],3],x:[0,[-1,0,1],3],y:[1,[-1,0,1],3],z:[2,[-1,0,1],3],r:[0,[0,1],3],l:[0,[-1,0],1],u:[1,[0,1],3],d:[1,[-1,0],1],f:[2,[0,1],3],b:[2,[-1,0],1]};
+const ROT=[v=>[v[0],-v[2],v[1]],v=>[v[2],v[1],-v[0]],v=>[-v[1],v[0],v[2]]];
+function move(s,m){const d=MV[m[0]];if(!d)return;const [ax,layers,q]=d;const t=(q*(m.includes('2')?2:m.includes("'")?3:1))%4;for(const k of s)if(layers.includes(k.p[ax]))for(let i=0;i<t;i++){k.p=ROT[ax](k.p);k.n=ROT[ax](k.n)}}
+const tok=a=>a.replace(/[()]/g,' ').match(/[UDRLFBMESxyzrludfb][2']*/g)||[];
+const run=(s,a)=>{tok(a).forEach(m=>move(s,m));return s};
+const inv=a=>tok(a).reverse().map(m=>m.includes('2')?m[0]+'2':m.includes("'")?m[0]:m+"'").join(' ');
+const at=(s,p,n)=>s.find(k=>k.p.join()==p.join()&&k.n.join()==n.join());
+function normalize(s){const home=()=>[['D',[0,-1,0]],['L',[-1,0,0]],['B',[0,0,-1]]].every(([c,n])=>at(s,[-1,-1,-1],n).c===c);for(const a of ['','x','x2',"x'",'z',"z'"])for(const b of ['','y','y2',"y'"]){const c=s.map(k=>({p:k.p.slice(),n:k.n.slice(),c:k.c}));run(c,a+' '+b);s.forEach((k,i)=>{});const h=[['D',[0,-1,0]],['L',[-1,0,0]],['B',[0,0,-1]]].every(([col,n])=>at(c,[-1,-1,-1],n).c===col);if(h)return c}return s}
+function valid(s,type){return s.every(k=>{const [x,y,z]=k.p;if(y===1||(type==='f2l'&&x===1&&z===1&&y<1)||(type==='cmll'&&x===0))return true;return NORM[k.c].join()===k.n.join()})}
+
+/* Công thức */
+const list=(p,str)=>str.split('|').map((a,i)=>({n:p+' '+(i+1),a}));
+const F2L=list('F2L',"U R U' R'|y U' L' U L|y L' U' L|R U R'|U' R U R' U2 R U' R'|U' r U' R' U R U r'|U' R U2 R' U2 R U' R'|d R' U2 R U2 R' U R|U' R U' R' U F' U' F|U' R U R' U R U R'|U' R U2 R' d R' U' R|R U' R' U R U' R' U2 R U' R'|y' U R' U R U' R' U' R|U' R U' R' U R U R'|R' D' R U' R' D R U R U' R'|R U' R' U d R' U' R|R U2 R' U' R U R'|y' R' U2 R U R' U' R|U R U2 R' U R U' R'|y' U' R' U2 R U' R' U R|U2 R U R' U R U' R'|r U' r' U2 r U r'|U R U' R' U' R U' R' U R U' R'|F U R U' R' F' R U' R'|U' R' F R F' R U R'|U R U' R' F R' F' R|R U' R' U R U' R'|R U R' U' F R' F' R|R' F R F' U R U' R'|R U R' U' R U R'|U' R' F R F' R U' R'|U R U' R' U R U' R' U R U' R'|U' R U' R' U2 R U' R'|U R U R' U2 R U R'|U' R U R' U y' R' U' R|U F' U' F U' R U R'|R2 U2 F R2 F' U2 R' U R'|R U' R' U' R U R' U2 R U' R'|R U' R' U R U2 R' U R U' R'|r U' r' U2 r U r' R U R'|R U' R' r U' r' U2 r U r'");
+const OLL=list('OLL',"R U2 R2 F R F' U2 R' F R F'|F R U R' U' F' f R U R' U' f'|f R U R' U' f' U' F R U R' U' F'|f R U R' U' f' U F R U R' U' F'|r' U2 R U R' U r|r U2 R' U' R U' r'|r U R' U R U2 r'|r' U' R U' R' U2 r|R U R' U' R' F R2 U R' U' F'|R U R' U R' F R F' R U2 R'|r U R' U R' F R F' R U2 r'|M' R' U' R U' R' U2 R U' R r'|F U R U' R2 F' R U R U' R'|R' F R U R' F' R F U' F'|r' U' r R' U' R U r' U r|r U r' R U R' U' r U' r'|R U R' U R' F R F' U2 R' F R F'|r U R' U R U2 r2 U' R U' R' U2 r|r' R U R U R' U' M' R' F R F'|r U R' U' M2 U R U' R' U' M'|R U2 R' U' R U R' U' R U' R'|R U2 R2 U' R2 U' R2 U2 R|R2 D' R U2 R' D R U2 R|r U R' U' r' F R F'|F' r U R' U' r' F R|R U2 R' U' R U' R'|R U R' U R U2 R'|r U R' U' r' R U R U' R'|R U R' U' R U' R' F' U' F R U R'|F R' F R2 U' R' U' R U R' F2|R' U' F U R U' R' F' R|L U F' U' L' U L F L'|R U R' U' R' F R F'|R U R2 U' R' F R U R U' F'|R U2 R2 F R F' R U2 R'|L' U' L U' L' U L U L F' L' F|F R' F' R U R U' R'|R U R' U R U' R' U' R' F R F'|L F' L' U' L U F U' L'|R' F R U R' U' F' U R|R U R' U R U2 R' F R U R' U' F'|R' U' R U' R' U2 R F R U R' U' F'|f' L' U' L U f|f R U R' U' f'|F R U R' U' F'|R' U' R' F R F' U R|R' U' R' F R F' R' F R F' U R|F R U R' U' R U R' U' F'|r U' r2 U r2 U r2 U' r|r' U r2 U' r2 U' r2 U r'|F U R U' R' U R U' R' F'|R U R' U R U' B U' B' R'|r' U' R U' R' U R U' R' U2 r|r U R' U R U' R' U R U2 r'|R U2 R2 U' R U' R' U2 F R F'|r U R' U R U' R' U R U' R' U R U2 r'|R U R' U' M' U R U' r'");
+const PN="Aa Ab E F Ga Gb Gc Gd H Ja Jb Na Nb Ra Rb T Ua Ub V Y Z".split(' ');
+const PLL="x R' U R' D2 R U' R' D2 R2 x'|x R2 D2 R U R' D2 R U' R x'|x' R U' R' D R U R' D' R U R' D R U' R' D' x|R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R|R2 U R' U R' U' R U' R2 U' D R' U R D'|R' U' R U D' R2 U R' U R U' R U' R2 D|R2 U' R U' R U R' U R2 U D' R U' R' D|R U R' U' D R2 U' R U' R' U R' U R2 D'|M2 U M2 U2 M2 U M2|x R2 F R F' R U2 r' U r U2 x'|R U R' F' R U R' U' R' F R2 U' R'|R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R'|R' U R U' R' F' U' F R U R' F R' F' R U' R|R U' R' U' R U R D R' U' R D' R' U2 R'|R' U2 R U2 R' F R U R' U' R' F' R2|R U R' U' R' F R2 U' R' U' R U R' F'|R U' R U R U R U' R' U' R2|R2 U R U R' U' R' U' R' U R'|R' U R' U' y R' F' R2 U' R' U R' F R F|F R U' R' U' R U R' F' R U R' U' R' F R F'|M' U M2 U M2 U M' U2 M2".split('|').map((a,i)=>({n:PN[i]+' perm',a}));
+const CMLL=[['O: đổi góc chéo',"F R U' R' U' R U R' F' R U R' U' R' F R F'"],['O: đổi góc kề',"R U R' F' R U R' U' R' F R2 U' R'"],['H: cột',"R U R' U R U' R' U R U2 R'"],['H: hàng',"F R U R' U' R U R' U' R U R' U' F'"],['Sune',"R U R' U R U2 R'"],['Anti-Sune',"R U2 R' U' R U' R'"],['Pi',"F R U R' U' R U R' U' F'"],['U',"F R U R' U' F'"],['T',"R U R' U' R' F R F'"],['L',"F R' F' r U R U' r'"]].map(([n,a])=>({n:'CMLL '+n,a}));
+const pick=(arr,ids)=>ids.map(i=>arr[i-1]);
+const SETS={f2l:F2L,oll:OLL,pll:PLL,cmll:CMLL};
+
+/* Sinh scramble */
+const rnd=a=>a[Math.random()*a.length|0];
+function randomMoves(faces,n){let out=[],last='';while(out.length<n){const f=rnd(faces);if(f===last)continue;last=f;out.push(f.includes(' ')?f:f+rnd(['',"'",'2']))}return out.join(' ')}
+const auf=()=>rnd(['','U',"U'",'U2']);
+function scramble(sk,c){
+if(sk==='cross'||sk==='full')return randomMoves(['U','D','R','L','F','B'],sk==='full'?20:12);
+if(sk==='xcross')return randomMoves(['U','L','B',"R2 D R2","F2 D' F2"],13);
+if(sk==='2xcross')return randomMoves(['U','B',"F2 D F2","F2 D' F2"],13);
+let pre=auf();
+if(sk==='oll')pre=inv(rnd(PLL).a)+' '+auf();
+if(sk==='cmll')pre=randomMoves(['M','U'],8);
+return [pre,inv(c.a),auf()].join(' ').trim().replace(/\s+/g,' ')}
+
+/* Hình vẽ */
+const rect=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${c}"/>`;
+function faceCells(s,f){const n=NORM[f],out=[];for(let r=0;r<3;r++)for(let c=0;c<3;c++){const a=c-1,b=r-1;const p={U:[a,1,b],D:[a,-1,-b],F:[a,-b,1],B:[-a,-b,-1],R:[1,-b,-a],L:[-1,-b,a]}[f];out.push({r,c,p,col:at(s,p,n).c})}return out}
+function net(s){const O={U:[3,0],L:[0,3],F:[3,3],R:[6,3],B:[9,3],D:[3,6]};let h='';for(const f in O)for(const k of faceCells(s,f))h+=rect((O[f][0]+k.c)*20+O[f][0]/3*3,(O[f][1]+k.r)*20+O[f][1]/3*3,18,18,COL[k.col]);return `<svg id="net" viewBox="0 0 250 188">${h}</svg>`}
+function thumb(c,type){const s=normalize(run(solved(),inv(c.a)));if(!c.a)return'';let h='';
+if(type==='f2l'){const P=(u,v,w)=>[45+(u-w)*13,30+(u+w)*7.5-v*15];const quad=(pts,col)=>`<polygon points="${pts.map(q=>P(...q)).join(' ')}" fill="${col}" stroke="#0f172a" stroke-width="1.5"/>`;for(let i=0;i<3;i++)for(let j=0;j<3;j++){const u=i-1.5,v=j-1.5;const show=(f,p)=>{const k=at(s,p,NORM[f]).c,dim=p[1]<1&&!(p[0]===1&&p[2]===1)&&!(p[0]*p[0]+p[2]*p[2]===0);return dim?'#475569':COL[k]};h+=quad([[u,1.5,v],[u+1,1.5,v],[u+1,1.5,v+1],[u,1.5,v+1]],show('U',[i-1,1,j-1]));h+=quad([[u,v,1.5],[u+1,v,1.5],[u+1,v+1,1.5],[u,v+1,1.5]],show('F',[i-1,j-1,1]));h+=quad([[1.5,v,u],[1.5,v,u+1],[1.5,v+1,u+1],[1.5,v+1,u]],show('R',[1,j-1,i-1]))}return `<svg width="90" height="84" viewBox="0 0 90 84">${h}</svg>`}
+const paint=k=>type==='oll'?(k==='U'?COL.U:'#475569'):COL[k];
+for(const k of faceCells(s,'U'))h+=rect(10+k.c*20,10+k.r*20,18,18,paint(k.col));
+for(let i=-1;i<2;i++){const t=10+(i+1)*20;h+=rect(t,2,18,6,paint(at(s,[i,1,-1],NORM.B).c))+rect(t,70,18,6,paint(at(s,[i,1,1],NORM.F).c))+rect(2,t,6,18,paint(at(s,[-1,1,i],NORM.L).c))+rect(70,t,6,18,paint(at(s,[1,1,i],NORM.R).c))}
+return `<svg width="78" height="78" viewBox="0 0 78 78">${h}</svg>`}
+const caseCard=(c,type)=>`<div class="card case">${thumb(c,type)}<div><b>${c.n}</b>${valid(normalize(run(solved(),inv(c.a))),type)?'':' <small>⚠ cần kiểm tra</small>'}<code>${c.a}</code></div></div>`;
+
+/* Lộ trình: [tên, cấp, mẹo, công thức mẫu, bộ case, loại hình] */
+const PATH={
+'Cơ bản':[['Dấu thập trắng',1,'Khớp màu cạnh với tâm bên rồi mới đưa xuống.',"F2 (cạnh đúng vị trí trên tầng U)"],['Góc tầng 1',2,'Đưa góc lên trên đúng ô, lặp đến khi vào đúng chiều.',"R U R' U'"],['Cạnh tầng 2',3,'Tìm cạnh tầng trên không có màu vàng.',"U R U' R' U' F' U F"],['Dấu thập vàng',4,'Chấm → góc chữ L (9 giờ) → đường ngang.',"F R U R' U' F'"],['Định vị cạnh vàng',5,'Đặt 2 cạnh đúng ở sau và phải.',"R U R' U R U2 R' U"],['Định vị góc',6,'Giữ góc đúng ở trước phải.',"U R U' L' U R' U' L"],['Xoay góc cuối',7,'Chỉ xoay tầng U để đổi góc.',"R' D' R D"]],
+'CFOP':[['Cross',1,'Lập kế hoạch 4 cạnh trước khi xoay. Giải ở mặt dưới.',"Mục tiêu: tối đa 8 bước"],['Intuitive F2L',2,'Ghép góc và cạnh ở tầng trên rồi đưa vào khe.','',pick(F2L,[1,2,3,4]),'f2l'],['2-Look OLL',3,'Tạo chữ thập vàng trước, sau đó định hướng góc.','',pick(OLL,[45,44,2,27,26,21,22,23,24,25]),'oll'],['2-Look PLL',4,'Tìm cặp "đèn pha" cho góc, sau đó đổi cạnh.','',pick(PLL,[16,20,17,18,9,21]),'pll'],['Full PLL',5,'Đọc 2 mặt: đèn pha, khối 2 màu, thanh 3 màu.','',PLL,'pll'],['Full OLL',6,'Nhìn hình vàng mặt trên, rồi đến vạch vàng ở cạnh.','',OLL,'oll'],['X-Cross',7,'Theo dõi 1 cặp F2L trong lúc lên kế hoạch Cross.',"Cross + 1 cặp"],['2x-Cross',8,'Ưu tiên khi 1 cặp đã ghép sẵn, chèn cặp đó cùng Cross.',"Cross + 2 cặp"]],
+'Roux':[['First Block',1,'Dựng khối 1x2x3 bên trái: cạnh DL, rồi 2 cặp.',"Tự do, mục tiêu 10 bước"],['Second Block',2,'Dựng khối bên phải, chỉ dùng R, r, M, U.',"R U R' · r U r' · M' U M"],['CMLL',3,'Nhìn hình vàng ở 4 góc; bỏ qua lát M.','',CMLL,'cmll'],['LSE: định hướng',4,'Đếm cạnh lỗi trên U và D.',"M' U M"],['LSE: UL/UR',5,'Đặt 2 cạnh trái phải rồi khóa bằng M2.',"M2 U"],['LSE: 4c',6,'Hoán vị 4 cạnh cuối ở lát M.',"U2 M' U2 M"]],
+'ZZ':[['EOLine',1,'Cạnh lỗi: cạnh cần F/B để về đúng. Sửa 4 cạnh mỗi lần F hoặc B.',"Định hướng 12 cạnh + DF, DB"],['ZZ F2L',2,'Dựng khối 2x3 hai bên, chỉ dùng R U L.',"R U R' · L' U' L"],['OCLL',3,'Chữ thập đã có sẵn: chỉ 7 case góc.','',pick(OLL,[21,22,23,24,25,26,27]),'oll'],['PLL',4,'Đọc đèn pha rồi thực hiện.','',PLL,'pll'],['COLL',5,'Định hướng và hoán vị góc cùng lúc, kết thúc bằng EPLL.',"R U R' U R U' R' U R U2 R'"]]};
+
+/* Giao diện */
+let tab='path',method='CFOP',skill='oll',sel={f2l:-1,oll:-1,pll:-1,cmll:-1},trainScr='';
+const chips=(items,cur,fn)=>`<div class="row">${items.map(([v,t])=>`<button class="${v===cur?'on':''}" onclick="${fn}('${v}')">${t}</button>`).join('')}</div>`;
+function renderPath(){const done=store.get('done',{}),ls=PATH[method];const n=ls.filter(l=>done[method+l[0]]).length;
+$('app').innerHTML=chips(Object.keys(PATH).map(k=>[k,k==='Cơ bản'?'Layer-by-Layer':k]),method,'setMethod')+`<p class="card">Đã thuộc ${n}/${ls.length}</p>`+ls.map((l,i)=>`<div class="card"><details data-i="${i}"><summary>${done[method+l[0]]?'✅':'Cấp '+l[1]} · ${l[0]}</summary><small>${l[2]}</small>${l[3]?`<code>${l[3]}</code>`:''}<div class="cases"></div></details><button class="${done[method+l[0]]?'on':''}" onclick="learn(${i})">Đã thuộc</button></div>`).join('');
+document.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{const l=ls[d.dataset.i],box=d.querySelector('.cases');if(d.open&&l[4]&&!box.innerHTML)box.innerHTML=l[4].map(c=>caseCard(c,l[5])).join('')})}
+window.setMethod=m=>{method=m;renderPath()};
+window.learn=i=>{const d=store.get('done',{}),k=method+PATH[method][i][0];d[k]=!d[k];store.set('done',d);if(d[k]){beep(900,.15);buzz([20,40,20])}renderPath()};
+function renderTrain(fresh=true){const set=SETS[skill];let c=null;if(set)c=sel[skill]<0?rnd(set):set[sel[skill]];
+if(fresh)trainScr=scramble(skill,c);
+const state=normalize(run(solved(),trainScr));
+$('app').innerHTML=chips([['cross','Cross'],['xcross','X-Cross'],['2xcross','2x-Cross'],['f2l','F2L'],['oll','OLL'],['pll','PLL'],['cmll','CMLL']],skill,'setSkill')+(set?`<select onchange="setCase(this.value)"><option value="-1">Ngẫu nhiên</option>${set.map((x,i)=>`<option value="${i}" ${sel[skill]===i?'selected':''}>${x.n}</option>`).join('')}</select>`:'')+`<div class="card"><div id="scr">${trainScr}</div>${net(state)}<small>Cầm vàng trên, xanh lá trước. Tráo từ khối đã giải.${skill==='xcross'?' Cặp trước phải đã giải sẵn.':skill==='2xcross'?' Hai cặp trước đã giải sẵn.':''}</small></div><button onclick="renderTrain()" style="width:100%;margin-bottom:8px">Scramble mới</button>`+(c?`<details class="card"><summary>Xem lời giải</summary>${caseCard(c,skill)}</details>`:'')}
+window.renderTrain=renderTrain;
+window.setSkill=s=>{skill=s;renderTrain()};
+window.setCase=v=>{sel[skill]=+v;renderTrain()};
+
+/* Bấm giờ */
+const SPLITS={CFOP:['Cross','F2L','OLL','PLL'],Roux:['Block 1','Block 2','CMLL','LSE']};
+let split=store.get('split',true),sm=store.get('sm','CFOP'),solveScr=scramble('full'),state='idle',t0=0,marks=[],hold,raf;
+const fmt=ms=>ms===Infinity?'DNF':ms==null?'--':(ms/1000).toFixed(2);
+const val=s=>s.pen==='DNF'?Infinity:s.t+(s.pen==='+2'?2000:0);
+function avg(a,n){if(a.length<n)return null;const v=a.slice(-n).map(val).sort((x,y)=>x-y).slice(1,-1);return v.reduce((x,y)=>x+y,0)/v.length}
+const solves=()=>store.get('solves',[]);
+function renderTimer(){const a=solves(),best=a.length?Math.min(...a.map(val)):null,last=a[a.length-1];
+$('app').innerHTML=`<div class="row"><button class="${split?'on':''}" onclick="toggleSplit()">Chia chặng</button>${Object.keys(SPLITS).map(k=>`<button class="${k===sm?'on':''}" onclick="setSm('${k}')">${k}</button>`).join('')}<button onclick="newScr()">Đổi scramble</button></div><div class="card" id="scr">${solveScr}</div><div class="card" id="pad"><div id="time">${last?fmt(val(last)):'0.00'}</div><small id="hint">Giữ rồi thả để bắt đầu</small></div><div class="grid"><div class="card">PB<b class="n">${fmt(best)}</b></div><div class="card">Ao5<b class="n">${fmt(avg(a,5))}</b></div><div class="card">Ao12<b class="n">${fmt(avg(a,12))}</b></div></div>${last?`<div class="row"><button onclick="pen('+2')">+2</button><button onclick="pen('DNF')">DNF</button><button onclick="del()">Xóa lần cuối</button></div>`:''}<div class="card">20 lần gần nhất (giây)<canvas id="c1" width="640" height="260"></canvas></div><div class="card">Thời gian trung bình mỗi chặng ${sm}<canvas id="c2" width="640" height="260"></canvas><p id="tip"></p></div><div class="card">${a.slice(-30).reverse().map((s,i)=>`<div>${a.length-i}. <b>${fmt(val(s))}</b> ${s.pen||''} <small>${s.sp?s.sp.map(fmt).join(' / '):''}</small></div>`).join('')||'Chưa có lượt giải. Giữ ô đồng hồ để bắt đầu.'}</div>`;
+bindPad();charts(a)}
+function charts(a){let g=$('c1').getContext('2d');g.font='22px sans-serif';const v=a.slice(-20).map(val).filter(isFinite);
+if(v.length){const hi=Math.max(...v),lo=Math.min(...v),pt=(t,i)=>[20+i*600/Math.max(1,v.length-1),220-(t-lo)/(hi-lo||1)*180];g.strokeStyle='#39ff88';g.lineWidth=4;g.beginPath();v.forEach((t,i)=>i?g.lineTo(...pt(t,i)):g.moveTo(...pt(t,i)));g.stroke();g.fillStyle='#ff8a1f';v.forEach((t,i)=>{const [x,y]=pt(t,i);g.fillRect(x-5,y-5,10,10)});g.fillText('Cao '+fmt(hi)+'  Thấp '+fmt(lo),10,252)}
+const sp=a.filter(s=>s.m===sm&&s.sp&&s.pen!=='DNF').slice(-20);g=$('c2').getContext('2d');g.font='22px sans-serif';
+if(!sp.length){$('tip').textContent='Hoàn thành một lượt chia chặng để xem phân tích.';return}
+const m=[0,1,2,3].map(i=>sp.reduce((x,s)=>x+s.sp[i],0)/sp.length),tot=m.reduce((x,y)=>x+y,0),ref=sm==='CFOP'?[.12,.5,.18,.2]:[.22,.33,.18,.27];
+let w=0;m.forEach((t,i)=>{if(t/tot-ref[i]>m[w]/tot-ref[w])w=i});
+m.forEach((t,i)=>{const h=t/Math.max(...m)*180;g.fillStyle=i===w?'#ff8a1f':'#39ff88';g.fillRect(30+i*155,210-h,110,h);g.fillStyle='#fff';g.fillText(fmt(t),45+i*155,200-h);g.fillText(SPLITS[sm][i],40+i*155,245)});
+const adv={CFOP:['Luyện Cross, X-Cross','Luyện F2L từng case, xoay chậm và nhìn trước','Luyện OLL','Luyện PLL'],Roux:['Luyện First Block','Luyện Second Block với M, r, U','Luyện CMLL','Luyện LSE với M và U']};
+$('tip').textContent=`Nên tập: ${SPLITS[sm][w]} (${Math.round(m[w]/tot*100)}% tổng thời gian, mốc tham khảo ${ref[w]*100|0}%). ${adv[sm][w]}.`}
+function tick(){$('time').textContent=fmt(performance.now()-t0);raf=requestAnimationFrame(tick)}
+function bindPad(){const p=$('pad');
+p.onpointerdown=e=>{e.preventDefault();try{p.setPointerCapture(e.pointerId)}catch(x){}
+if(state==='run'){const now=performance.now();if(now-marks[marks.length-1]<150)return;marks.push(now);buzz(30);beep(800);if(!split||marks.length===5)finish();else $('hint').textContent='Chạm khi xong '+SPLITS[sm][marks.length-1];return}
+if(state!=='idle')return;state='wait';p.className='card red';$('time').textContent='0.00';hold=setTimeout(()=>{state='ready';p.className='card green';buzz(25);beep(1000)},300)};
+p.onpointerup=p.onpointercancel=e=>{if(state==='wait'){clearTimeout(hold);state='idle';p.className='card'}else if(state==='ready'){if(e.type==='pointercancel'){state='idle';p.className='card';return}state='run';t0=performance.now();marks=[t0];p.className='card run';$('hint').textContent=split?'Chạm khi xong '+SPLITS[sm][0]:'Chạm để dừng';tick()}}}
+function finish(){cancelAnimationFrame(raf);state='done';const a=solves(),t=marks[marks.length-1]-t0,old=a.length?Math.min(...a.map(val)):Infinity;
+a.push({t,m:sm,scr:solveScr,sp:split?marks.slice(1).map((x,i)=>x-marks[i]):null});store.set('solves',a);solveScr=scramble('full');
+if(a.length>1&&t<old){buzz([80,60,80,60,200]);[660,880,1320].forEach((f,i)=>setTimeout(()=>beep(f,.15),i*140))}
+setTimeout(()=>{state='idle';if(tab==='timer')renderTimer()},350)}
+window.toggleSplit=()=>{if(state!=='idle')return;split=!split;store.set('split',split);renderTimer()};
+window.setSm=k=>{if(state!=='idle')return;sm=k;store.set('sm',k);renderTimer()};
+window.newScr=()=>{if(state!=='idle')return;solveScr=scramble('full');renderTimer()};
+window.pen=p=>{const a=solves(),s=a[a.length-1];s.pen=s.pen===p?'':p;store.set('solves',a);renderTimer()};
+window.del=()=>{const a=solves();a.pop();store.set('solves',a);renderTimer()};
+const TABS={path:['Lộ Trình',renderPath],train:['Luyện Tập',()=>renderTrain()],timer:['Bấm Giờ',renderTimer]};
+window.go=t=>{clearTimeout(hold);cancelAnimationFrame(raf);state='idle';tab=t;$('nav').innerHTML=Object.entries(TABS).map(([k,v])=>`<button class="${k===t?'on':''}" onclick="go('${k}')">${v[0]}</button>`).join('');TABS[t][1]();scrollTo(0,0)};
+go('path');
+</script>
+</body>
+</html>
