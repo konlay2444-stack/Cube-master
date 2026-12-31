@@ -22,6 +22,13 @@ jobs:
           npx cap init "Cube Master Pro" com.cubemaster.pro --web-dir www
           npx cap add android
           sed -i 's|<application|<uses-permission android:name="android.permission.VIBRATE" />\n    <application|' android/app/src/main/AndroidManifest.xml
+      - name: Doi icon
+        run: |
+          sudo apt-get update && sudo apt-get install -y imagemagick
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for f in android/app/src/main/res/mipmap-*/ic_launcher*.png; do
+            convert icon.png -resize $(identify -format '%wx%h' $f) $f
+          done
       - name: Build
         run: |
           cd android
